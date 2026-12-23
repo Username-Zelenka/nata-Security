@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>nata-Security</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; min-height: 100%; background: #000; color: #00e900; font: 14px/1.4 'Courier New', monospace; }
+  body { padding: 8px; overflow-wrap: anywhere; }
+  #terminal { white-space: pre-wrap; }
+  .input-line { display: flex; align-items: baseline; }
+  .input-line label { flex: none; }
+  input { width: 100%; border: 0; padding: 0; outline: none; background: transparent; color: #00e900; font: inherit; caret-color: #00e900; }
+  input::selection { background: transparent; }
+  .cursor { display: inline-block; width: 8px; height: 1em; vertical-align: text-bottom; background: #00e900; animation: blink 1s steps(1) infinite; }
+  .input-line:focus-within .cursor { display: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="terminal" aria-live="polite"></div>
+<form class="input-line" id="command-form" autocomplete="off"><label for="command">[nata@security ~]$&nbsp;</label><input id="command" aria-label="Командная строка" spellcheck="false"><span class="cursor" aria-hidden="true"></span></form>
+<script>
+  const terminal = document.getElementById('terminal');
+  const form = document.getElementById('command-form');
+  const input = document.getElementById('command');
+  const server = 'https://nataorg-18-nata/Zelenka/Yodi-protected-ohpst.com';
+  let messagesBlock;
+  let lastMessages = '';
+  const line = text => { const el = document.createElement('div'); el.textContent = text; terminal.appendChild(el); return el; };
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function loadMessages() {
+    try {
+      const response = await fetch('message.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const messages = await response.json();
+      if (!Array.isArray(messages) || messages.some(m => !m || typeof m.username !== 'string' || typeof m.message !== 'string')) throw new Error();
+      const current = JSON.stringify(messages);
+      if (current !== lastMessages) {
+        messagesBlock.textContent = messages.map(m => `${m.username}: ${m.message}`).join('\n');
+        lastMessages = current;
+      }
+    } catch (_) {
+      if (!lastMessages) messagesBlock.textContent = 'Ошибка загрузки message.json';
+    }
+  }
+  async function boot() {
+    line('[nata@security ~]$ connect ' + server);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    let remoteMessages = null;
+    try {
+      const response = await fetch(server, { method: 'GET', mode: 'cors', credentials: 'omit', signal: controller.signal });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (!Array.isArray(data) || data.some(m => !m || typeof m.username !== 'string' || typeof m.message !== 'string')) throw new Error('invalid data');
+      remoteMessages = data;
+      line('Соединение установлено. Данные получены.');
+    } catch (_) { line('Ошибка соединения с сервером.'); }
+    finally { clearTimeout(timeout); }
+
+    // Остальные попытки — только визуальная имитация, без дополнительных запросов.
+    const steps = [
+      ['$ resolve nataorg-18-nata', '[simulation] DNS lookup... failed'],
+      ['$ connect --protocol https --retry', '[simulation] HTTPS retry... failed'],
+      ['$ connect --protocol http --fallback', '[simulation] HTTP fallback... failed'],
+      ['$ connect --mode secure', '[simulation] secure handshake... failed'],
+      ['$ read --source remote', remoteMessages ? '[simulation] remote data received' : '[simulation] remote data unavailable'],
+      ['$ sync --target message.json', '[simulation] запись в файл недоступна в браузере'],
+      ['$ cat message.json', 'Загрузка сообщений...']
+    ];
+    for (const [command, result] of steps) {
+      await pause(550);
+      line('[nata@security ~]'+ command);
+      await pause(550);
+      line(result);
+    }
+    messagesBlock = line('');
+    await loadMessages();
+    setInterval(loadMessages, 5000);
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!input.value.trim()) return;
+    line('[nata@security ~]$ ' + input.value);
+    line('Access denied. The server has been temporarily stopped.');
+    input.value = '';
+    window.scrollTo(0, document.body.scrollHeight);
+  });
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+  document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '0'].includes(e.key)) e.preventDefault(); });
+  boot();
+</script>
+</body>
+</html>
